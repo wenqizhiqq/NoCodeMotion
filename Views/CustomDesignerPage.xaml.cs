@@ -2,6 +2,8 @@
 // ◆温​启‍志​◆⁠编‍写‍◇‌微‌信‍﹕‌1⁠8‌7​◆‌1‍9​3‌6‌◇‌1‌3⁠9‌9‌　⁠※‌保‌留‍所‍有‌权‍利⁠请‍勿‌删‌除‍◇​⁣​
 // ◆◇※▣▤▥▦▧▨▩░▒▓✦✧⚝☢☣➤◈❖◆◇※▣▤▥▦▧▨▩░▒▓✦✧⚝☢☣➤◈❖◆◇※▣▤▥▦▧▨▩░▒▓✦✧⚝☢☣➤◈❖◆◇※▣▤▥▦▧▨▩░▒▓​⁣​
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -32,7 +34,6 @@ namespace NoCodeMotion.Views
         {
             InitializeComponent();
             DataContext = new CustomDesignerViewModel();
-            WebHmiAddressText.Text = WebHmiServer.LocalEndPoint();
 
             // 显示框实时读回（页面可见时才跑，Unloaded 停止——页面被 MainWindow 缓存）
             _live.Tick += (_, _) => VM?.RefreshLive();
@@ -182,8 +183,21 @@ namespace NoCodeMotion.Views
                 VM?.Execute(wvm.Model);
         }
 
-        /// <summary>顶部工具栏「Web HMI」按钮：按「软件名称」栏里的 IP:端口打开 Web HMI。</summary>
-        private void WebHmiToolbar_Click(object sender, RoutedEventArgs e) => OpenWebHmi(WebHmiAddressText.Text);
+        /// <summary>顶部工具栏按钮：用资源管理器打开交互软件所在文件夹（优先程序目录下的 WebHmiShell 子目录）。</summary>
+        private void WebHmiToolbar_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                var shellDir = Path.Combine(baseDir, "WebHmiShell");
+                var folder = Directory.Exists(shellDir) ? shellDir : baseDir;
+                Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("打开文件夹失败：" + ex.Message, "交互软件", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
 
         /// <summary>兼容旧工程里拖出的 WebHMI 控件按钮：仍按其名称打开。</summary>
         private void WebHmiButton_Click(object sender, RoutedEventArgs e)
@@ -216,10 +230,7 @@ namespace NoCodeMotion.Views
                 return;
             }
             if (server.AutoPortFallback)
-            {
-                WebHmiAddressText.Text = server.BoundEndPoint;
                 NoCodeMotion.Services.StatusBarService.ReportInfo($"[WebHMI] 原端口不可用，已自动改用 {server.BoundEndPoint}。");
-            }
             var win = new WebHmiWindow(server.BoundEndPoint, server.Url) { Owner = Window.GetWindow(this) };
             win.Show();
         }

@@ -681,7 +681,7 @@ namespace NoCodeMotion.Services.Hardware.Leadshine
                 else stableSince = -1;   // 中途掉一下就从零重新计时
                 WaitInterruptible(Options.PollIntervalMs);
             }
-            // 超时：按气缸「超时报警方式」处理（报警并停止 = 默认，抛异常终止流程 / 运行）
+            // 超时：按气缸「超时报警方式」处理（只报警提示，不再抛异常，避免调试器弹出「用户未处理的异常」）
             string timeoutMsg = $"气缸「{cyl.Name}」等待到位超时（{timeout}ms）。请检查气压、电磁阀输出「{cyl.OutPoint}」、到位感应「{sensorName}」接线与电平。";
             switch (cyl.TimeoutAction)
             {
@@ -689,11 +689,9 @@ namespace NoCodeMotion.Services.Hardware.Leadshine
                     Log("(超时已按「忽略」继续) " + timeoutMsg);
                     return;
                 case "仅报警":
+                default:   // 报警并提示（原「报警并停止」改为只提示，流程继续）
                     AlarmService.Raise(LogLevel.Error, "气缸超时", string.Empty, timeoutMsg);
                     return;
-                default:   // 报警并停止
-                    AlarmService.Raise(LogLevel.Error, "气缸超时", string.Empty, timeoutMsg);
-                    throw new ScriptRuntimeException(timeoutMsg);
             }
         }
 

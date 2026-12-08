@@ -1,28 +1,26 @@
 <Window x:Class="NoCodeMotion.Views.WebHmiWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Web HMI" Height="760" Width="1220" WindowStartupLocation="CenterScreen"
-        Background="#EEF2F7">
-    <Grid Margin="8">
+        Title="远程交互软件" Height="760" Width="1220" WindowStartupLocation="CenterScreen"
+        WindowState="Maximized" Background="#EEF2F7">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <DockPanel Margin="0,0,0,8">
-            <TextBlock x:Name="UrlText" DockPanel.Dock="Left" VerticalAlignment="Center"
-                       FontSize="13" Foreground="#475569"/>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="刷新" Width="60" Height="28" Margin="0,0,6,0" Cursor="Hand" Click="Refresh_Click"/>
-                <Button Content="浏览器打开" Width="94" Height="28" Margin="0,0,6,0" Cursor="Hand" Click="BrowserOpen_Click"
-                        ToolTip="用系统默认浏览器显示（IE 内核不支持的页面可用它）"/>
-                <Button Content="生成独立外壳项目" Width="132" Height="28" Margin="0,0,6,0" Cursor="Hand" Click="Generate_Click"
-                        ToolTip="导出一个可独立编译的 WPF Web HMI 外壳项目，IP 和端口写在 hmi-endpoint.txt"/>
-                <Button Content="停止服务" Width="72" Height="28" Cursor="Hand" Click="Stop_Click"
-                        ToolTip="停止内置 Web HMI 服务（关闭窗口也会停止）"/>
+
+        <Border Grid.Row="0" Background="White" BorderBrush="#CBD5E1" BorderThickness="0,0,0,1" Padding="10,6">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="操作员页面" Tag="Operator" Width="110" Height="30" Margin="0,0,8,0"
+                        Cursor="Hand" Click="PageButton_Click"/>
+                <Button Content="工程师页面" Tag="Engineer" Width="110" Height="30" Margin="0,0,8,0"
+                        Cursor="Hand" Click="PageButton_Click"/>
+                <Button Content="自定义页面" Tag="Custom" Width="110" Height="30"
+                        Cursor="Hand" Click="PageButton_Click"/>
             </StackPanel>
-        </DockPanel>
-        <Border Grid.Row="1" Background="White" CornerRadius="6" BorderBrush="#CBD5E1" BorderThickness="1">
-            <WebBrowser x:Name="Browser"/>
         </Border>
+
+        <ContentControl x:Name="PageHost" Grid.Row="1"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
     </Grid>
 </Window>
