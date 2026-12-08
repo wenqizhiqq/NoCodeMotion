@@ -276,6 +276,7 @@ namespace NoCodeMotion.ViewModels
                 // 于是「等待中被暂停」能把状态准确写到**正在等的那条流程**上，而不是最后启动的那条。
                 ctrl.OnWaitPaused = () => { var f = _guardFlow.Value; if (f != null) FlowRunStore.SetStatus(f, FlowStatus.Paused); };
                 ctrl.OnWaitResumed = () => { var f = _guardFlow.Value; if (f != null) FlowRunStore.SetStatus(f, FlowStatus.Running); };
+                HardwareBridge.WaitInterrupted = false;   // 新一轮运行：清掉上一次停止/急停留下的中断标志
                 HardwareBridge.BindWaitGuard(ctrl);
             }
             catch { /* 挂不上闸不影响运行，只是等待不再响应暂停/停止 */ }
@@ -285,6 +286,7 @@ namespace NoCodeMotion.ViewModels
         private static void UnhookWaitGuard(FlowRunControl ctrl)
         {
             try { HardwareBridge.BindWaitGuard(null); } catch { }
+            HardwareBridge.WaitInterrupted = false;
             try { ctrl.OnWaitPaused = null; ctrl.OnWaitResumed = null; } catch { }
         }
 

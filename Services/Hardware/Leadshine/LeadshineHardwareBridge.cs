@@ -105,6 +105,13 @@ namespace NoCodeMotion.Services.Hardware.Leadshine
         /// </summary>
         public Action WaitGuard { get; set; }
 
+        /// <summary>等待失败（超时 / 停止中断）：只报警提示，不再抛异常（避免 VS 弹「用户未处理的异常」）。</summary>
+        private void ReportWaitFailure(string msg)
+        {
+            Log("[警告] " + msg);
+            try { Services.StatusBarService.ReportInfo(msg); } catch { }
+        }
+
         /// <summary>可中断等待：切成 ≤50ms 小片，每片先查一次等待闸（暂停不消耗超时时长）。</summary>
         private void WaitInterruptible(int ms)
         {
@@ -114,6 +121,7 @@ namespace NoCodeMotion.Services.Hardware.Leadshine
                 // ★ 必须读静态闸：HookWaitGuard 只绑定 HardwareBridge.WaitGuard（进程级共享），
                 //   实例属性 WaitGuard 无人赋值，读它等于闸不存在 → 雷赛等待永远不响应暂停/停止。
                 HardwareBridge.WaitGuard?.Invoke();
+                if (HardwareBridge.WaitInterrupted) return;   // 停止/急停：提示已出，提前结束等待（不再抛异常）
                 int slice = Math.Min(50, remain);
                 Thread.Sleep(slice);
                 remain -= slice;
@@ -214,7 +222,7 @@ namespace NoCodeMotion.Services.Hardware.Leadshine
                 }
                 WaitInterruptible(Options.PollIntervalMs);
             }
-            throw new ScriptRuntimeException(
+            ReportWaitFailure(
                 $"轴「{axis.Name}」回零超时（{Options.AxisWaitTimeoutMs}ms）。请检查原点 / 限位感应是否接好、回零模式与速度是否合理。"
                 + DiagnoseAxis(axis, card, no));
         }
@@ -257,7 +265,7 @@ namespace NoCodeMotion.Services.Hardware.Leadshine
                 }
                 WaitInterruptible(Options.PollIntervalMs);
             }
-            throw new ScriptRuntimeException(
+            ReportWaitFailure(
                 $"等待轴「{axis.Name}」到位超时（{Options.AxisWaitTimeoutMs}ms）。"
                 + DiagnoseAxis(axis, card, no));
         }
@@ -513,7 +521,7 @@ namespace NoCodeMotion.Services.Hardware.Leadshine
             string where = UseBusIo(io)
                 ? $"从站节点 {io.ModuleNo} 的位 {io.Sequence}"
                 : $"整卡位号 {BitNo(io)}（模块 {io.ModuleNo} × {Options.BitsPerModule} + 序号 {io.Sequence}）";
-            throw new ScriptRuntimeException(
+            ReportWaitFailure(
                 $"等待输入「{io.Name}」= {value} 超时（{Options.IoWaitTimeoutMs}ms）。"
                 + $"请检查传感器接线、电平设置（当前 {io.Level}）与卡号 / 寻址是否正确（当前按 {where} 读，读到的原始值 {io.Value}）。");
         }

@@ -32,6 +32,13 @@ namespace NoCodeMotion.Services
         public static volatile Action WaitGuard;
 
         /// <summary>
+        /// 等待被停止 / 急停中断的标志。等待闸不再抛异常（避免 VS 弹「用户未处理的异常」），
+        /// 改为置这个标志 + 状态栏提示；桥接层的可中断等待检测到它为 true 就提前返回，
+        /// 流程引擎在步骤之间检查 StopRequested / EStopRequested 自行停下。
+        /// </summary>
+        public static volatile bool WaitInterrupted;
+
+        /// <summary>
         /// 把等待闸绑定到一次流程运行的暂停/停止状态源。
         /// <para>参数用 object 而不是 FlowRunControl：FlowRunControl 定义在 NoCodeMotion.ViewModels，
         /// 而本文件在 Services —— 反射取字段可以避免 Services 反向依赖 ViewModels 造成循环依赖。</para>
@@ -63,12 +70,21 @@ namespace NoCodeMotion.Services
             var fOnPaused = t.GetField("OnWaitPaused");
             var fOnResumed = t.GetField("OnWaitResumed");
 
+            void Interrupt(string msg)
+            {
+                if (!WaitInterrupted)
+                {
+                    WaitInterrupted = true;
+                    try { Services.StatusBarService.ReportInfo(msg); } catch { }
+                }
+            }
+
             return () =>
             {
                 if (fEStop != null && fEStop.GetValue(ctrl) is bool es && es)
-                    throw new OperationCanceledException("已急停：等待被中断。");
+                { Interrupt("已急停：等待被中断。"); return; }
                 if (fStop.GetValue(ctrl) is bool s && s)
-                    throw new OperationCanceledException("已停止：等待被中断。");
+                { Interrupt("已停止：等待被中断。"); return; }
                 if (fPause.GetValue(ctrl) is bool pr && pr)
                 {
                     // 等待中被暂停：先让界面能看到「暂停」（可选），再阻塞到「继续」
@@ -77,9 +93,9 @@ namespace NoCodeMotion.Services
                     if (ev != null) { try { ev.WaitOne(); } catch { } }
                     if (fOnResumed?.GetValue(ctrl) is Action onResumed) { try { onResumed(); } catch { } }
                     if (fEStop != null && fEStop.GetValue(ctrl) is bool es2 && es2)
-                        throw new OperationCanceledException("已急停：等待被中断。");
+                    { Interrupt("已急停：等待被中断。"); return; }
                     if (fStop.GetValue(ctrl) is bool s2 && s2)
-                        throw new OperationCanceledException("已停止：等待被中断。");
+                    { Interrupt("已停止：等待被中断。"); return; }
                 }
             };
         }
