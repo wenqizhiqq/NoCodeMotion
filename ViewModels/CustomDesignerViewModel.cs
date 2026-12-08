@@ -13,6 +13,7 @@ using System.Windows.Input;
 using Microsoft.Win32;
 using NoCodeMotion.Models;
 using NoCodeMotion.Services;
+using NoCodeMotion.Services.WebHmi;
 
 namespace NoCodeMotion.ViewModels
 {
@@ -361,7 +362,7 @@ namespace NoCodeMotion.ViewModels
     /// 右侧属性面板配动作（写 IO / 气缸 / 轴移动 / 变量…）。控件随工程存进 xlsx 的「自定义」表。
     /// <para>运行时动作全部经 <see cref="HardwareBridge.Current"/> 真实下发，显示框由页面定时器读回真实值。</para>
     /// </summary>
-    public class CustomDesignerViewModel : ViewModelBase
+    public class CustomDesignerViewModel : ViewModelBase, IWebHmiHost
     {
         /// <summary>画布上的控件（与 <see cref="ProjectStore.Data"/>.DesignerWidgets 同步维护）。</summary>
         public ObservableCollection<DesignerWidgetVM> Widgets { get; } = new();
@@ -479,8 +480,8 @@ namespace NoCodeMotion.ViewModels
                 if (t == "开关" || t == "复选框") return SwitchActions;
                 if (t == "滑块" || t == "下拉框") return ValueInputActions;
                 if (t == "进度条" || t == "仪表盘" || t == "趋势图" || t == "数字显示") return ProgressActions;
-                if (t == "标签" || t == "分页" || t == "时钟" || t == "图片框" || t == "面板")
-                    return new[] { "无" };   // 标签纯显示、分页/面板是容器底板、时钟/图片框纯展示，均无动作
+                if (t == "标签" || t == "分页" || t == "时钟" || t == "图片框" || t == "面板" || t == "WebHMI")
+                    return new[] { "无" };   // 标签纯显示、分页/面板是容器底板、时钟/图片框/WebHMI 均无动作
                 return ButtonActions;
             }
         }
@@ -544,8 +545,8 @@ namespace NoCodeMotion.ViewModels
         /// <summary>选中分页控件 → 显示「页面管理」（添加/删除/重命名页标签）。</summary>
         public bool ShowPageEditor => SelectedWidget?.Model.WidgetType == "分页";
 
-        /// <summary>非分页控件才显示「参数」行（分页的页名表由页面管理维护）。</summary>
-        public bool ShowParamInput => SelectedWidget?.Model.WidgetType != "分页";
+        /// <summary>分页（页名表由页面管理维护）与 WebHMI（只需名称栏 IP:端口）不显示「参数」行。</summary>
+        public bool ShowParamInput => SelectedWidget?.Model.WidgetType is not ("分页" or "WebHMI");
 
         /// <summary>「所属分页」候选：空串（主画布）+ 画布上全部分页控件名。</summary>
         public IReadOnlyList<string> TabOptions
@@ -660,6 +661,13 @@ namespace NoCodeMotion.ViewModels
                     m.Action = "无"; m.Width = 160; m.Height = 120; break;
                 case "面板":
                     m.Action = "无"; m.Text = $"面板{n}"; m.Width = 300; m.Height = 200; break;
+                case "WebHMI":
+                    // 名称栏就是 Web HMI 服务的 IP:端口（用户可随时改）；按钮文字只是按钮上的标签
+                    m.Action = "无";
+                    m.Name = $"127.0.0.1:{8080 + n - 1}";
+                    m.Text = $"打开 Web HMI（{m.Name}）";
+                    m.Width = 190; m.Height = 48;
+                    break;
                 case "分页":
                     m.Action = "无"; m.Param = "页1|页2"; m.Width = 420; m.Height = 320; break;
                 default:
@@ -879,6 +887,52 @@ namespace NoCodeMotion.ViewModels
             {
                 StatusBarService.ReportException($"[自定义] 写变量失败：{ex.Message}");
             }
+        }
+
+        // ===== Web HMI：给 Web 端提供快照与操作入口（IWebHmiHost） =====
+
+        /// <summary>当前画布的布局 + 实时值快照（Web 服务在 UI 线程上调用）。</summary>
+        public IReadOnlyList<WebHmiWidget> Snapshot()
+        {
+            RefreshLive();
+            var list = new List<WebHmiWidget>(Widgets.Count);
+            foreach (var vm in Widgets)
+            {
+                var m = vm.Model;
+                list.Add(new WebHmiWidget
+                {
+                    Name = m.Name ?? "",
+                    WidgetType = m.WidgetType ?? "",
+                    X = m.X, Y = m.Y, Width = m.Width, Height = m.Height,
+                    Text = m.Text ?? "", Action = m.Action ?? "", Target = m.Target ?? "", Param = m.Param ?? "",
+                    TabName = m.TabName ?? "", PageName = m.PageName ?? "",
+                    LiveText = vm.LiveText ?? "", LiveProgress = vm.LiveProgress, LiveGaugeAngle = vm.LiveGaugeAngle,
+                    Trend = vm.TrendPoints.SelectMany(p => new[] { p.X, p.Y }).ToArray(),
+                    Pages = vm.TabPageList.ToArray(), SelectedPage = vm.SelectedPage,
+                });
+            }
+            return list;
+        }
+
+        /// <summary>Web 端点击按钮 / 开关 / 复选框 → 与本机点击等效。</summary>
+        public void Execute(string name)
+        {
+            var vm = Widgets.FirstOrDefault(w => w.Model.Name == name);
+            if (vm != null) Execute(vm.Model);
+        }
+
+        /// <summary>Web 端输入框 / 滑块 / 下拉框提交 → 与本机提交等效。</summary>
+        public void CommitInput(string name, string value)
+        {
+            var vm = Widgets.FirstOrDefault(w => w.Model.Name == name);
+            if (vm != null) CommitInput(vm.Model, value);
+        }
+
+        /// <summary>Web 端点分页页头 → 与本机切页等效（联动子控件显隐）。</summary>
+        public void SelectPage(string tabName, string page)
+        {
+            var tab = Widgets.FirstOrDefault(w => w.Model.WidgetType == "分页" && w.Model.Name == tabName);
+            if (tab != null && tab.TabPageList.Contains(page)) tab.SelectedPage = page;
         }
 
         // ===== 运行时：显示框读回（页面 250ms 定时器调用） =====

@@ -113,10 +113,17 @@
                 <Button Content="导出" Style="{StaticResource TtGrayBtn}" Margin="8,0,0,0"
                         Command="{Binding ExportCommand}" Cursor="Hand" ToolTip="把画布上这套布局存成一个 JSON 文件，留着备份或换到别的机台"
                         Visibility="{Binding IsDesign, Converter={StaticResource BoolToVis}}"/>
+                <TextBlock Text="软件名称" VerticalAlignment="Center" Margin="14,0,4,0" FontSize="12"
+                           Foreground="{StaticResource TextSecondaryBrush}" ToolTip="本机局域网 IP 和端口，供远程访问使用"/>
+                <TextBlock x:Name="WebHmiAddressText" Text="127.0.0.1:8080" VerticalAlignment="Center"
+                           FontSize="12" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"
+                           ToolTip="本机局域网 IP:端口；端口被占用会自动换一个可用端口"/>
+                <Button Content="打开远程交互软件" Style="{StaticResource TtGrayBtn}" Margin="6,0,0,0" Cursor="Hand"
+                        Click="WebHmiToolbar_Click" ToolTip="打开 WPF 外壳的远程交互软件，自动连接并显示当前自定义页面"/>
             </StackPanel>
             <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" FontSize="12"
                        Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
-                       Text="【设计模式】摆界面：从左边【工具箱】把控件拖到中间，按住拖动摆位置；选中后拖右下角的小圆点改大小；按 Delete 删掉。&#10;【运行模式】给操作员用：按钮 / 输入框 / 开关 / 复选框 / 滑块 / 下拉框 可以按可以填；指示灯 / 进度条 / 仪表盘 / 趋势图 / 数字显示 / 时钟 / 图片框 只负责显示机器现在的状态。&#10;要做好几屏：拖一个「分页」控件，在它的「参数」里写页名，用竖线隔开（例如 页1|页2|页3），点页头就能切页。「面板」只是一块装饰底板：先放面板，再把别的控件盖上去。"/>
+                       Text="【设计模式】摆界面：从左边【工具箱】把控件拖到中间，按住拖动摆位置；选中后拖右下角的小圆点改大小；按 Delete 删掉。&#10;【运行模式】给操作员用：按钮 / 输入框 / 开关 / 复选框 / 滑块 / 下拉框 可以按可以填；指示灯 / 进度条 / 仪表盘 / 趋势图 / 数字显示 / 时钟 / 图片框 只负责显示机器现在的状态。&#10;要做好几屏：拖一个「分页」控件，在它的「参数」里写页名，用竖线隔开（例如 页1|页2|页3），点页头就能切页。「面板」只是一块装饰底板：先放面板，再把别的控件盖上去。&#10;要远程交互：上方「软件名称」显示本机局域网 IP 和端口，点「打开远程交互软件」就会打开 WPF 外壳的 Web HMI；界面改动会自动同步过去。"/>
         </DockPanel>
 
         <!-- ====== 左侧：工具箱（仅设计模式显示） ====== -->
@@ -200,6 +207,12 @@
                                                         Content="{Binding Model.Text}" FontSize="14" Cursor="Hand"
                                                         IsHitTestVisible="{Binding DataContext.IsRunMode, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         Click="WidgetButton_Click"/>
+
+                                                <!-- WebHMI：名称栏填 IP:端口，运行模式点击启动服务并打开 WPF 外壳的 Web HMI -->
+                                                <Button Visibility="{Binding Model.WidgetType, Converter={StaticResource EqVis}, ConverterParameter=WebHMI}"
+                                                        Content="{Binding Model.Text}" FontSize="14" Cursor="Hand"
+                                                        IsHitTestVisible="{Binding DataContext.IsRunMode, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        Click="WebHmiButton_Click" ToolTip="名称栏写 IP:端口；运行模式点击打开 Web HMI 外壳"/>
 
                                                 <!-- 输入框：标签 + 输入（回车 / 失焦提交到变量） -->
                                                 <Grid Visibility="{Binding Model.WidgetType, Converter={StaticResource EqVis}, ConverterParameter=输入框}">
@@ -503,7 +516,8 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.ColumnSpan="2">
-                            <TextBlock Text="名称" Style="{StaticResource PropLabel}" Margin="0,0,0,0"/>
+                            <TextBlock Text="名称" Style="{StaticResource PropLabel}" Margin="0,0,0,0"
+                                       ToolTip="WebHMI 控件请把名称写成 IP:端口，如 127.0.0.1:8080"/>
                             <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PropBox}"/>
 
                             <TextBlock Text="类型" Style="{StaticResource PropLabel}"/>

@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using NoCodeMotion.Services.WebHmi;
 using NoCodeMotion.ViewModels;
 
 namespace NoCodeMotion.Views
@@ -31,6 +32,7 @@ namespace NoCodeMotion.Views
         {
             InitializeComponent();
             DataContext = new CustomDesignerViewModel();
+            WebHmiAddressText.Text = WebHmiServer.LocalEndPoint();
 
             // 显示框实时读回（页面可见时才跑，Unloaded 停止——页面被 MainWindow 缓存）
             _live.Tick += (_, _) => VM?.RefreshLive();
@@ -178,6 +180,48 @@ namespace NoCodeMotion.Views
         {
             if ((sender as FrameworkElement)?.DataContext is DesignerWidgetVM wvm)
                 VM?.Execute(wvm.Model);
+        }
+
+        /// <summary>顶部工具栏「Web HMI」按钮：按「软件名称」栏里的 IP:端口打开 Web HMI。</summary>
+        private void WebHmiToolbar_Click(object sender, RoutedEventArgs e) => OpenWebHmi(WebHmiAddressText.Text);
+
+        /// <summary>兼容旧工程里拖出的 WebHMI 控件按钮：仍按其名称打开。</summary>
+        private void WebHmiButton_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is DesignerWidgetVM wvm)
+                OpenWebHmi(wvm.Model.Name);
+        }
+
+        /// <summary>
+        /// 按 IP:端口启动内置 Web 服务，并打开 WPF 外壳的 Web HMI 窗口。
+        /// Web 页的点击 / 输入会经 API 回到 VM.Execute / VM.CommitInput，与本机操作完全等效。
+        /// </summary>
+        private void OpenWebHmi(string? name)
+        {
+            var vm = VM;
+            if (vm == null) return;
+
+            string endpoint = (name ?? "").Trim();
+            if (endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                || endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                try { var u = new Uri(endpoint); endpoint = $"{u.Host}:{u.Port}"; }
+                catch { }
+            }
+            var server = WebHmiServer.Instance;
+            if (!server.Start(endpoint, vm))
+            {
+                MessageBox.Show(server.LastError, "Web HMI 启动失败",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (server.AutoPortFallback)
+            {
+                WebHmiAddressText.Text = server.BoundEndPoint;
+                NoCodeMotion.Services.StatusBarService.ReportInfo($"[WebHMI] 原端口不可用，已自动改用 {server.BoundEndPoint}。");
+            }
+            var win = new WebHmiWindow(server.BoundEndPoint, server.Url) { Owner = Window.GetWindow(this) };
+            win.Show();
         }
 
         private void InputBox_KeyDown(object sender, KeyEventArgs e)
