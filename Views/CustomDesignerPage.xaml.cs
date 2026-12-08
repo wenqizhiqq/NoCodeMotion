@@ -183,19 +183,26 @@ namespace NoCodeMotion.Views
                 VM?.Execute(wvm.Model);
         }
 
-        /// <summary>顶部工具栏按钮：用资源管理器打开交互软件所在文件夹（优先程序目录下的 WebHmiShell 子目录）。</summary>
+        /// <summary>顶部工具栏按钮：启动内置 Web HMI 服务，并用系统默认浏览器打开当前自定义页面。</summary>
         private void WebHmiToolbar_Click(object sender, RoutedEventArgs e)
         {
+            var vm = VM;
+            if (vm == null) return;
             try
             {
-                var baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                var shellDir = Path.Combine(baseDir, "WebHmiShell");
-                var folder = Directory.Exists(shellDir) ? shellDir : baseDir;
-                Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+                var server = WebHmiServer.Instance;
+                if (!server.Start(WebHmiServer.LocalEndPoint(), vm))
+                {
+                    MessageBox.Show(server.LastError, "Web HMI 启动失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                if (server.AutoPortFallback)
+                    NoCodeMotion.Services.StatusBarService.ReportInfo($"[Web HMI] 原端口不可用，已自动改用 {server.BoundEndPoint}。");
+                Process.Start(new ProcessStartInfo(server.Url) { UseShellExecute = true });
             }
             catch (Exception ex)
             {
-                MessageBox.Show("打开文件夹失败：" + ex.Message, "交互软件", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("用浏览器打开失败：" + ex.Message, "Web HMI", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 

@@ -39,6 +39,10 @@ namespace NoCodeMotion
         // 缓存已创建的页面，切换标签时保留各自的数据（已添加的轴/IO 等不丢失）
         private readonly Dictionary<string, UserControl> _cache = new();
 
+        /// <summary>取已缓存的页面实例（供 Web HMI 等外部入口复用页面的 ViewModel）。</summary>
+        public T? GetCachedPage<T>() where T : UserControl
+            => _cache.Values.OfType<T>().FirstOrDefault();
+
         private Button? _selectedNav;
 
         public MainWindow()

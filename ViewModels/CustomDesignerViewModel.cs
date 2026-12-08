@@ -935,6 +935,185 @@ namespace NoCodeMotion.ViewModels
             if (tab != null && tab.TabPageList.Contains(page)) tab.SelectedPage = page;
         }
 
+        /// <summary>Web 操作员 / 工程师页：读取工程实时数据（轴 / IO / 气缸 / 变量 / 点位）。</summary>
+        public WebMachineSnapshot MachineSnapshot()
+        {
+            var s = new WebMachineSnapshot();
+            var data = ProjectStore.Data;
+            if (data == null) { s.Status = "工程数据未加载"; return s; }
+            var bridge = HardwareBridge.Current;
+
+            foreach (var a in data.Axes)
+            {
+                double pos;
+                try { pos = bridge.ReadAxisPosition(a); } catch { pos = AxisRuntimeState.Get(a.Name); }
+                s.Axes.Add(new WebRow
+                {
+                    Name = a.Name,
+                    Value = pos.ToString("0.###", CultureInfo.InvariantCulture),
+                    Detail = $"{a.AxisType} · 速度 {a.Speed:0.#} {a.Unit}",
+                });
+            }
+            foreach (var io in data.Inputs)
+            {
+                double v = 0;
+                try { v = bridge.ReadInput(io); } catch { v = io.Value; }
+                s.Inputs.Add(new WebRow { Name = io.Name, Value = v != 0 ? "ON" : "OFF", Detail = io.Function });
+            }
+            foreach (var io in data.Outputs)
+            {
+                double v = 0;
+                try { v = bridge.ReadOutput(io); } catch { v = SimRuntime.GetOutput(io.Name); }
+                s.Outputs.Add(new WebRow { Name = io.Name, Value = v != 0 ? "ON" : "OFF", Detail = io.Function });
+            }
+            foreach (var c in data.Cylinders)
+            {
+                var ext = FindIo(c.SensorExtend);
+                string state;
+                if (ext != null)
+                {
+                    try
+                    {
+                        int e = (int)bridge.ReadInput(ext);
+                        var ret = FindIo(c.SensorRetract);
+                        int r = ret != null ? (int)bridge.ReadInput(ret) : 0;
+                        state = e == 1 ? "伸出" : r == 1 ? "缩回" : "运动中";
+                    }
+                    catch { state = SimRuntime.GetCylinder(c.Name) != 0 ? "伸出" : "缩回"; }
+                }
+                else state = SimRuntime.GetCylinder(c.Name) != 0 ? "伸出" : "缩回";
+                s.Cylinders.Add(new WebRow { Name = c.Name, Value = state, Detail = $"输出 {c.OutPoint}" });
+            }
+            foreach (var row in data.Variables)
+            {
+                for (int i = 1; i <= 5; i++)
+                {
+                    string nm = i switch { 1 => row.Name1, 2 => row.Name2, 3 => row.Name3, 4 => row.Name4, _ => row.Name5 };
+                    if (string.IsNullOrWhiteSpace(nm)) continue;
+                    double v = SimRuntime.GetVariableResolved(nm);
+                    s.Variables.Add(new WebRow
+                    {
+                        Name = nm,
+                        Value = v.ToString("0.###", CultureInfo.InvariantCulture),
+                        Detail = "变量",
+                    });
+                }
+            }
+            foreach (var table in data.PointTables)
+                foreach (var p in table.Points)
+                {
+                    var parts = new List<string>();
+                    for (int i = 0; i < p.Positions.Count && i < table.AxisNames.Count; i++)
+                    {
+                        if (p.Positions[i].Position is double pos && !string.IsNullOrWhiteSpace(table.AxisNames[i]))
+                            parts.Add($"{table.AxisNames[i]}:{pos:0.###}");
+                    }
+                    s.Points.Add(new WebRow { Name = p.Name, Value = string.Join(" ", parts), Detail = table.Name });
+                }
+            s.Status = $"轴 {s.Axes.Count} · 输入 {s.Inputs.Count} · 输出 {s.Outputs.Count} · 气缸 {s.Cylinders.Count} · 变量 {s.Variables.Count} · 点位 {s.Points.Count}";
+            return s;
+        }
+
+        /// <summary>Web 端通用操作：写输出 / 气缸伸出缩回 / 轴停止 / 变量写入（与本机等效）。</summary>
+        public void MachineCommand(string act, string target, string value)
+        {
+            try
+            {
+                var bridge = HardwareBridge.Current;
+                int v = value == "1" ? 1 : 0;
+                switch (act)
+                {
+                    case "writeOutput":
+                        var io = ProjectStore.Data.Outputs.FirstOrDefault(i => i.Name == target);
+                        if (io == null) { Warn($"输出「{target}」不存在"); return; }
+                        bridge.WriteOutput(io, v);
+                        SimRuntime.SetOutput(io.Name, v);
+                        StatusBarService.ReportInfo($"[Web] 输出「{io.Name}」→ {(v != 0 ? "开" : "关")}");
+                        break;
+                    case "cylinder":
+                        var cyl = ProjectStore.Data.Cylinders.FirstOrDefault(c => c.Name == target);
+                        if (cyl == null) { Warn($"气缸「{target}」不存在"); return; }
+                        var outIo = FindIo(cyl.OutPoint);
+                        if (outIo != null) { bridge.WriteOutput(outIo, v); SimRuntime.SetOutput(outIo.Name, v); }
+                        SimRuntime.SetCylinder(cyl.Name, v);
+                        cyl.CurrentState = v != 0 ? "伸出" : "缩回";
+                        StatusBarService.ReportInfo($"[Web] 气缸「{cyl.Name}」→ {cyl.CurrentState}");
+                        break;
+                    case "stopAxis":
+                        var axis = FindAxis(target);
+                        if (axis == null) { Warn($"轴「{target}」不存在"); return; }
+                        bridge.StopAxis(axis);
+                        StatusBarService.ReportInfo($"[Web] 轴「{axis.Name}」停止");
+                        break;
+                    case "writeVar":
+                        if (double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out double dv))
+                        {
+                            SimRuntime.SetVariable(target, dv);
+                            StatusBarService.ReportInfo($"[Web] 变量「{target}」= {dv:0.###}");
+                        }
+                        break;
+                }
+            }
+            catch (Exception ex) { Warn($"Web 操作失败：{ex.Message}"); }
+        }
+
+        /// <summary>Web 运行控制：复用主窗口缓存的操作员页 ViewModel 的命令，与本机点按钮完全等效。</summary>
+        public void RunCommand(string cmd)
+        {
+            try
+            {
+                var op = MainWindow.Instance?.GetCachedPage<Views.OperatorPage>();
+                if (op?.DataContext is not OperatorViewModel vm)
+                {
+                    StatusBarService.ReportInfo("[Web] 操作员页面尚未加载，无法执行运行控制。请先在本机打开操作员页面。");
+                    return;
+                }
+                ICommand? command = cmd switch
+                {
+                    "run" => vm.RunCommand,
+                    "pause" => vm.PauseCommand,
+                    "stop" => vm.StopCommand,
+                    "reset" => vm.ResetCommand,
+                    "estop" => vm.EStopCommand,
+                    _ => null,
+                };
+                if (command?.CanExecute(null) == true) command.Execute(null);
+            }
+            catch (Exception ex) { Warn($"Web 运行控制失败：{ex.Message}"); }
+        }
+
+        /// <summary>Web 操作员页：读取生产 KPI / 曲线 / 日志 / 报警计数。</summary>
+        public WebOpSnapshot OpSnapshot()
+        {
+            var snap = new WebOpSnapshot();
+            var op = MainWindow.Instance?.GetCachedPage<Views.OperatorPage>();
+            if (op?.DataContext is not OperatorViewModel vm) { snap.Status = "操作员页面尚未加载"; return snap; }
+
+            snap.TotalCount = vm.TotalCount;
+            snap.Yield = vm.Yield;
+            snap.CycleTime = vm.CycleTime;
+            snap.Elapsed = vm.RunElapsedText;
+            snap.Status = vm.StatusText ?? "";
+            snap.WarnCount = vm.WarnCount;
+            snap.ErrorCount = vm.ErrorCount;
+            // UPH = 3600 / 节拍秒（节拍为 0 时按 0 计）
+            snap.Uph = vm.CycleTime > 0 ? 3600.0 / vm.CycleTime : 0;
+
+            foreach (var s in vm.Samples.TakeLast(120))
+                snap.YieldCurve.Add(new[] { s.Time.Ticks / (double)TimeSpan.TicksPerSecond, s.Yield });
+            foreach (var s in vm.Samples.TakeLast(120))
+                snap.CycleCurve.Add(new[] { s.Time.Ticks / (double)TimeSpan.TicksPerSecond, s.Cycle });
+
+            foreach (var log in vm.Log.TakeLast(200))
+                snap.Logs.Add(new WebLogRow
+                {
+                    Time = log.Time.ToString("HH:mm:ss"),
+                    Level = log.Level.ToString(),
+                    Message = log.Message ?? "",
+                });
+            return snap;
+        }
+
         // ===== 运行时：显示框读回（页面 250ms 定时器调用） =====
 
         /// <summary>刷新所有实时控件（显示框 / 指示灯 / 开关 / 复选框状态、进度条 / 仪表盘数值、趋势图采样、数字显示、时钟；只动 Live* 属性，不碰布局数据）。</summary>

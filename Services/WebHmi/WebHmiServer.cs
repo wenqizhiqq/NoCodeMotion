@@ -42,6 +42,61 @@ namespace NoCodeMotion.Services.WebHmi
         void Execute(string name);
         void CommitInput(string name, string value);
         void SelectPage(string tabName, string page);
+
+        /// <summary>操作员 / 工程师页面的实时快照（轴 / IO / 气缸 / 变量 / 点位）。</summary>
+        WebMachineSnapshot MachineSnapshot();
+
+        /// <summary>Web 端通用操作：act = writeOutput / cylinder / moveAxis / stopAxis / writeVar 等。</summary>
+        void MachineCommand(string act, string target, string value);
+
+        /// <summary>Web 端运行控制：cmd = run / stop / estop / reset / pause。</summary>
+        void RunCommand(string cmd);
+
+        /// <summary>操作员页生产数据（KPI / 曲线 / 日志 / 报警）。</summary>
+        WebOpSnapshot OpSnapshot();
+    }
+
+    /// <summary>机器实时数据快照（供 Web 操作员 / 工程师页显示）。</summary>
+    public sealed class WebMachineSnapshot
+    {
+        public List<WebRow> Axes { get; set; } = new();
+        public List<WebRow> Inputs { get; set; } = new();
+        public List<WebRow> Outputs { get; set; } = new();
+        public List<WebRow> Cylinders { get; set; } = new();
+        public List<WebRow> Variables { get; set; } = new();
+        public List<WebRow> Points { get; set; } = new();
+        public string Status { get; set; } = "";
+    }
+
+    /// <summary>一行机器数据：名称 + 若干显示列 + 值（用于写操作）。</summary>
+    public sealed class WebRow
+    {
+        public string Name { get; set; } = "";
+        public string Value { get; set; } = "";
+        public string Detail { get; set; } = "";
+    }
+
+    /// <summary>操作员页生产数据快照（KPI / 曲线 / 日志 / 报警次数）。</summary>
+    public sealed class WebOpSnapshot
+    {
+        public int TotalCount { get; set; }
+        public double Yield { get; set; }
+        public double CycleTime { get; set; }
+        public double Uph { get; set; }
+        public string Elapsed { get; set; } = "";
+        public string Status { get; set; } = "";
+        public int WarnCount { get; set; }
+        public int ErrorCount { get; set; }
+        public List<double[]> YieldCurve { get; set; } = new();
+        public List<double[]> CycleCurve { get; set; } = new();
+        public List<WebLogRow> Logs { get; set; } = new();
+    }
+
+    public sealed class WebLogRow
+    {
+        public string Time { get; set; } = "";
+        public string Level { get; set; } = "";
+        public string Message { get; set; } = "";
     }
 
     /// <summary>
@@ -282,18 +337,46 @@ namespace NoCodeMotion.Services.WebHmi
                 else if (path == "/api/click")
                 {
                     OnUi(() => host.Execute(Get(args, "id")));
+                    OnUi(() => { _ = host.Snapshot(); });
                     contentType = "application/json; charset=utf-8";
                     payload = Encoding.UTF8.GetBytes("{\"ok\":true}");
                 }
                 else if (path == "/api/input")
                 {
                     OnUi(() => host.CommitInput(Get(args, "id"), Get(args, "value")));
+                    OnUi(() => { _ = host.Snapshot(); });
                     contentType = "application/json; charset=utf-8";
                     payload = Encoding.UTF8.GetBytes("{\"ok\":true}");
                 }
                 else if (path == "/api/page")
                 {
                     OnUi(() => host.SelectPage(Get(args, "id"), Get(args, "page")));
+                    contentType = "application/json; charset=utf-8";
+                    payload = Encoding.UTF8.GetBytes("{\"ok\":true}");
+                }
+                else if (path == "/api/op")
+                {
+                    var snap = OnUi(() => host.OpSnapshot());
+                    contentType = "application/json; charset=utf-8";
+                    payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(snap, _json));
+                }
+                else if (path == "/api/run")
+                {
+                    OnUi(() => host.RunCommand(Get(args, "cmd")));
+                    contentType = "application/json; charset=utf-8";
+                    payload = Encoding.UTF8.GetBytes("{\"ok\":true}");
+                }
+                else if (path == "/api/machine")
+                {
+                    var snap = OnUi(() => host.MachineSnapshot());
+                    contentType = "application/json; charset=utf-8";
+                    payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(snap, _json));
+                }
+                else if (path == "/api/mcmd")
+                {
+                    OnUi(() => host.MachineCommand(Get(args, "act"), Get(args, "target"), Get(args, "value")));
+                    // 操作后立即回读刷新 VM 的实时值（联动主程序自定义页面）
+                    OnUi(() => { _ = host.Snapshot(); });
                     contentType = "application/json; charset=utf-8";
                     payload = Encoding.UTF8.GetBytes("{\"ok\":true}");
                 }
@@ -418,7 +501,8 @@ namespace NoCodeMotion.Services.WebHmi
 
         private const string Css = @"
 body{margin:0;background:#eef2f7;font-family:'Microsoft YaHei',Arial,sans-serif;color:#0f172a}
-#stage{position:relative;width:1160px;height:660px;background:#fff;margin:12px auto;box-shadow:0 2px 14px #cbd5e1;overflow:auto}
+html,body{width:100%;height:100%}
+#stage{position:relative;width:calc(100% - 4px);height:calc(100vh - 130px);background:#fff;box-shadow:0 2px 14px #cbd5e1;overflow:auto}
 .w{position:absolute;box-sizing:border-box;overflow:hidden}
 .lbl,.cap{font-size:12px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hbtn{width:100%;height:100%;border:1px solid #94a3b8;border-radius:8px;background:#fff;font-size:14px;cursor:pointer;color:#0f172a}
@@ -441,6 +525,42 @@ body{margin:0;background:#eef2f7;font-family:'Microsoft YaHei',Arial,sans-serif;
 .ga .needle{position:absolute;left:50%;top:8%;width:2px;height:42%;background:#dc2626;transform-origin:50% 100%}
 .tr svg{width:100%;height:72%;background:#f8fafc}
 .img img{width:100%;height:88%;object-fit:contain}
+#topbar{padding:8px 14px;background:#0f172a}
+#topbar button{border:0;border-radius:6px;padding:7px 18px;margin-right:6px;background:#334155;color:#e2e8f0;font-size:14px;cursor:pointer}
+#topbar button.on{background:#2563eb;color:#fff}
+.page{display:none;padding:10px 14px}
+.page.on{display:block}
+.mgrid{display:inline-block;vertical-align:top;margin:0 16px 16px 0;min-width:300px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:10px}
+.mgrid h3{margin:0 0 8px;font-size:15px;color:#1e293b}
+.mgrid table{border-collapse:collapse;width:100%;font-size:13px}
+.mgrid th,.mgrid td{border-bottom:1px solid #e2e8f0;padding:5px 8px;text-align:left}
+.mgrid th{background:#f1f5f9;color:#475569}
+.mgrid td.val{font-weight:bold;color:#2563eb}
+.mgrid button{border:1px solid #94a3b8;border-radius:4px;background:#fff;cursor:pointer;font-size:12px;padding:2px 8px}
+.mgrid button:hover{background:#eff6ff}
+.status{font-size:14px;color:#0f172a;font-weight:bold;margin-bottom:10px}
+.runbar{margin-bottom:12px}
+.runbar button{border:0;border-radius:6px;padding:9px 22px;margin-right:8px;background:#2563eb;color:#fff;font-size:15px;cursor:pointer}
+.runbar button:hover{filter:brightness(1.1)}
+.runbar button.estop{background:#dc2626}
+.kpis{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.kpi{flex:1;min-width:150px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:12px 16px}
+.kpi .k{font-size:13px;color:#64748b}
+.kpi .v{font-size:26px;font-weight:bold;color:#2563eb;margin-top:4px}
+.opstatus{font-size:14px;color:#0f172a;font-weight:bold;margin-bottom:12px}
+.charts{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.chartbox{flex:1;min-width:360px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:10px}
+.chartbox h3{margin:0 0 8px;font-size:15px;color:#1e293b}
+.chartbox svg{width:100%;height:200px;background:#f8fafc}
+.logbox{border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:10px}
+.logbox h3{margin:0 0 8px;font-size:15px;color:#1e293b}
+.logrows{max-height:260px;overflow:auto;font-size:13px}
+.logrow{padding:4px 6px;border-bottom:1px solid #e2e8f0}
+.logrow .t{color:#94a3b8;margin-right:10px}
+.logrow .lv{font-weight:bold;margin-right:10px}
+.logrow .lv-Error{color:#dc2626}
+.logrow .lv-Warn{color:#d97706}
+.logrow .lv-Info{color:#2563eb}
 ";
 
         private const string Script = @"
@@ -481,17 +601,117 @@ function poll(){req('/api/state',function(s){
   try{var o=JSON.parse(s);if(o.version!==ver){location.reload();return;}
     for(var i=0;i<o.widgets.length;i++)apply(o.widgets[i]);applyPages(o.pages||{});}catch(e){}
 });}
-setInterval(poll,400);poll();
+function pollMachine(){req('/api/machine',function(s){
+  try{var o=JSON.parse(s);var st=q('mach_status');if(st)st.innerHTML=txt(o.status);
+    var groups=['Axes','Inputs','Outputs','Cylinders','Variables','Points'];
+    for(var g=0;g<groups.length;g++){var key=groups[g];var bodies=document.getElementsByClassName('mb_'+key.toLowerCase());
+      var rows=o[key.toLowerCase()]||[];var h='';
+      for(var i=0;i<rows.length;i++){var r=rows[i];var ops='';var nm=txt(r.name);
+        if(key==='Outputs')ops='<button data-act=""writeOutput"" data-name=""'+nm+'"" data-val=""1"">开</button> '
+          +'<button data-act=""writeOutput"" data-name=""'+nm+'"" data-val=""0"">关</button>';
+        else if(key==='Cylinders')ops='<button data-act=""cylinder"" data-name=""'+nm+'"" data-val=""1"">伸出</button> '
+          +'<button data-act=""cylinder"" data-name=""'+nm+'"" data-val=""0"">缩回</button>';
+        else if(key==='Axes')ops='<button data-act=""stopAxis"" data-name=""'+nm+'"" data-val="""">停止</button>';
+        h+='<tr><td>'+nm+'</td><td class=""val"">'+txt(r.value)+'</td><td>'+txt(r.detail)+'</td><td>'+ops+'</td></tr>';}
+      for(var b=0;b<bodies.length;b++)bodies[b].innerHTML=h;}
+    var st2=q('mach_status2');if(st2)st2.innerHTML=txt(o.status);
+  }catch(e){}
+});}
+function mcmd(act,target,value){post('/api/mcmd?act='+encodeURIComponent(act)+'&target='+encodeURIComponent(target)+'&value='+encodeURIComponent(value),function(){setTimeout(pollMachine,150);});}
+function pollOp(){req('/api/op',function(s){
+  try{var o=JSON.parse(s);
+    function set(id,v){var e=q(id);if(e)e.innerHTML=txt(v);}
+    set('op_total',o.totalCount);set('op_uph',o.uph.toFixed(0));set('op_yield',o.yield.toFixed(1)+'%');
+    set('op_cycle',o.cycleTime.toFixed(2)+'s');set('op_alarm',o.warnCount+o.errorCount);set('op_elapsed',o.elapsed);set('op_status',o.status);
+    function curve(id,pts,max){var p=q(id);if(!p)return;var s2='';var n=pts.length;
+      for(var i=0;i<n;i++){var y=pts[i][1];var yy=max>0?(190-Math.min(y/max,1)*180):190;
+        var xx=n>1?(i/(n-1))*600:0;s2+=xx.toFixed(1)+','+yy.toFixed(1)+' ';}p.setAttribute('points',s2);}
+    curve('py_yield',o.yieldCurve,100);curve('py_cycle',o.cycleCurve,10);
+    var lh='';var ls=o.logs||[];
+    for(var i=0;i<ls.length;i++){var g=ls[i];lh+='<div class=""logrow""><span class=""t"">'+txt(g.time)+'</span><span class=""lv lv-""'+txt(g.level)+'"">'+txt(g.level)+'</span>'+txt(g.message)+'</div>';}
+    var lb=q('op_log');if(lb)lb.innerHTML=lh;
+  }catch(e){}
+});}
+function runcmd(c){post('/api/run?cmd='+encodeURIComponent(c),function(){setTimeout(pollOp,150);});}
+document.onclick=function(e){var t=e.target;if(t&&t.getAttribute){
+  var a=t.getAttribute('data-act');if(a){mcmd(a,t.getAttribute('data-name')||'',t.getAttribute('data-val')||'');return;}
+  var r=t.getAttribute('data-run');if(r)runcmd(r);}};
+function switchPage(name){var ps=document.getElementsByClassName('page');for(var i=0;i<ps.length;i++)ps[i].className='page'+(ps[i].id==='page_'+name?' on':'');
+  var bs=q('topbar').getElementsByTagName('button');for(var j=0;j<bs.length;j++)bs[j].className=(bs[j].getAttribute('data-page')===name)?'on':'';
+  if(name==='operator')pollOp();else if(name==='engineer')pollMachine();}
+setInterval(poll,400);poll();setInterval(pollOp,800);pollOp();setInterval(pollMachine,1500);pollMachine();
 ";
 
         private static string BuildHtml(IReadOnlyList<WebHmiWidget> widgets, string version)
         {
             var sb = new StringBuilder();
             sb.Append("<!doctype html><html><head><meta charset=\"utf-8\"><title>Web HMI</title><style>").Append(Css)
-              .Append("</style></head><body><div id=\"stage\">");
+              .Append("</style></head><body>");
+
+            // 顶部三页切换：默认操作员页面
+            sb.Append("<div id=\"topbar\">")
+              .Append("<button class=\"on\" data-page=\"operator\" onclick=\"switchPage('operator')\">操作员页面</button>")
+              .Append("<button data-page=\"engineer\" onclick=\"switchPage('engineer')\">工程师页面</button>")
+              .Append("<button data-page=\"custom\" onclick=\"switchPage('custom')\">自定义页面</button>")
+              .Append("</div>");
+
+            // 操作员页（运行控制 + 生产 KPI + 曲线 + 日志报警）
+            sb.Append("<div class=\"page on\" id=\"page_operator\">");
+            sb.Append("<div class=\"runbar\">")
+              .Append("<button data-run=\"run\">启动 / 继续</button>")
+              .Append("<button data-run=\"pause\">暂停</button>")
+              .Append("<button data-run=\"stop\">停止</button>")
+              .Append("<button data-run=\"reset\">复位</button>")
+              .Append("<button data-run=\"estop\" class=\"estop\">急停</button>")
+              .Append("</div>");
+            sb.Append("<div class=\"kpis\">")
+              .Append("<div class=\"kpi\"><div class=\"k\">产量</div><div class=\"v\" id=\"op_total\">0</div></div>")
+              .Append("<div class=\"kpi\"><div class=\"k\">UPH</div><div class=\"v\" id=\"op_uph\">0</div></div>")
+              .Append("<div class=\"kpi\"><div class=\"k\">良率</div><div class=\"v\" id=\"op_yield\">0%</div></div>")
+              .Append("<div class=\"kpi\"><div class=\"k\">节拍</div><div class=\"v\" id=\"op_cycle\">0s</div></div>")
+              .Append("<div class=\"kpi\"><div class=\"k\">报警次数</div><div class=\"v\" id=\"op_alarm\">0</div></div>")
+              .Append("<div class=\"kpi\"><div class=\"k\">运行时长</div><div class=\"v\" id=\"op_elapsed\">00:00</div></div>")
+              .Append("</div>");
+            sb.Append("<div class=\"opstatus\" id=\"op_status\"></div>");
+            sb.Append("<div class=\"charts\">")
+              .Append("<div class=\"chartbox\"><h3>良率曲线</h3><svg id=\"chart_yield\" viewBox=\"0 0 600 200\" preserveAspectRatio=\"none\">")
+              .Append("<polyline id=\"py_yield\" fill=\"none\" stroke=\"#16a34a\" stroke-width=\"2\"></polyline></svg></div>")
+              .Append("<div class=\"chartbox\"><h3>节拍曲线</h3><svg id=\"chart_cycle\" viewBox=\"0 0 600 200\" preserveAspectRatio=\"none\">")
+              .Append("<polyline id=\"py_cycle\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"></polyline></svg></div>")
+              .Append("</div>");
+            sb.Append("<div class=\"logbox\"><h3>日志 / 报警</h3><div id=\"op_log\" class=\"logrows\"></div></div>");
+            sb.Append("</div>");
+
+            // 工程师页（带输出/气缸/轴操作）
+            sb.Append("<div class=\"page\" id=\"page_engineer\"><div class=\"status\" id=\"mach_status2\"></div>");
+            RenderMachineGroups(sb, includeCommands: true);
+            sb.Append("</div>");
+
+            // 自定义页面（原设计器画布）
+            sb.Append("<div class=\"page\" id=\"page_custom\"><div id=\"stage\">");
             foreach (var w in widgets) RenderWidget(sb, w);
-            sb.Append("</div><script>var ver='").Append(version).Append("';").Append(Script).Append("</script></body></html>");
+            sb.Append("</div></div>");
+
+            sb.Append("<script>var ver='").Append(version).Append("';").Append(Script).Append("</script></body></html>");
             return sb.ToString();
+        }
+
+        /// <summary>操作员/工程师页的机器数据表格（空的 tbody 由 JS 定时填充）。</summary>
+        private static void RenderMachineGroups(StringBuilder sb, bool includeCommands)
+        {
+            void Group(string key, string title, string[] cols)
+            {
+                sb.Append("<div class=\"mgrid\"><h3>").Append(title).Append("</h3><table><tr>");
+                foreach (var c in cols) sb.Append("<th>").Append(c).Append("</th>");
+                sb.Append("</tr><tbody class=\"mb_").Append(key.ToLowerInvariant()).Append("\"></tbody></table></div>");
+            }
+            Group("axes", "轴位置", new[] { "轴名", "位置", "详情", "操作" });
+            Group("inputs", "输入 IO", new[] { "名称", "状态", "详情", "操作" });
+            Group("outputs", "输出 IO", new[] { "名称", "状态", "详情", "操作" });
+            Group("cylinders", "气缸", new[] { "名称", "状态", "详情", "操作" });
+            Group("variables", "变量", new[] { "名称", "值", "详情", "操作" });
+            Group("points", "点位", new[] { "名称", "目标", "详情", "操作" });
+            _ = includeCommands;
         }
 
         private static void RenderWidget(StringBuilder sb, WebHmiWidget w)

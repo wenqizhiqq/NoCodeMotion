@@ -113,12 +113,12 @@
                 <Button Content="导出" Style="{StaticResource TtGrayBtn}" Margin="8,0,0,0"
                         Command="{Binding ExportCommand}" Cursor="Hand" ToolTip="把画布上这套布局存成一个 JSON 文件，留着备份或换到别的机台"
                         Visibility="{Binding IsDesign, Converter={StaticResource BoolToVis}}"/>
-                <Button Content="打开交互软件的文件夹" Style="{StaticResource TtGrayBtn}" Margin="14,0,0,0" Cursor="Hand"
-                        Click="WebHmiToolbar_Click" ToolTip="打开远程交互软件所在的文件夹"/>
+                <Button Content="使用浏览器打开" Style="{StaticResource TtGrayBtn}" Margin="14,0,0,0" Cursor="Hand"
+                        Click="WebHmiToolbar_Click" ToolTip="启动内置 Web HMI 服务并用系统浏览器打开当前自定义页面"/>
             </StackPanel>
             <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" FontSize="12"
                        Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
-                       Text="【设计模式】摆界面：从左边【工具箱】把控件拖到中间，按住拖动摆位置；选中后拖右下角的小圆点改大小；按 Delete 删掉。&#10;【运行模式】给操作员用：按钮 / 输入框 / 开关 / 复选框 / 滑块 / 下拉框 可以按可以填；指示灯 / 进度条 / 仪表盘 / 趋势图 / 数字显示 / 时钟 / 图片框 只负责显示机器现在的状态。&#10;要做好几屏：拖一个「分页」控件，在它的「参数」里写页名，用竖线隔开（例如 页1|页2|页3），点页头就能切页。「面板」只是一块装饰底板：先放面板，再把别的控件盖上去。&#10;要远程交互：点上方「打开交互软件的文件夹」找到交互软件；界面改动会自动同步到远程。"/>
+                       Text="【设计模式】摆界面：从左边【工具箱】把控件拖到中间，按住拖动摆位置；选中后拖右下角的小圆点改大小；按 Delete 删掉。&#10;【运行模式】给操作员用：按钮 / 输入框 / 开关 / 复选框 / 滑块 / 下拉框 可以按可以填；指示灯 / 进度条 / 仪表盘 / 趋势图 / 数字显示 / 时钟 / 图片框 只负责显示机器现在的状态。&#10;要做好几屏：拖一个「分页」控件，在它的「参数」里写页名，用竖线隔开（例如 页1|页2|页3），点页头就能切页。「面板」只是一块装饰底板：先放面板，再把别的控件盖上去。&#10;要远程交互：点上方「使用浏览器打开」，浏览器里有操作员 / 工程师 / 自定义三个页面可切换；Web 上的操作会实时同步到本机，界面改动也会自动更新到浏览器。"/>
         </DockPanel>
 
         <!-- ====== 左侧：工具箱（仅设计模式显示） ====== -->
