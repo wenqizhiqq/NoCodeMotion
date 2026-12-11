@@ -525,9 +525,11 @@ html,body{width:100%;height:100%}
 .ga .needle{position:absolute;left:50%;top:8%;width:2px;height:42%;background:#dc2626;transform-origin:50% 100%}
 .tr svg{width:100%;height:72%;background:#f8fafc}
 .img img{width:100%;height:88%;object-fit:contain}
-#topbar{padding:8px 14px;background:#0f172a}
-#topbar button{border:0;border-radius:6px;padding:7px 18px;margin-right:6px;background:#334155;color:#e2e8f0;font-size:14px;cursor:pointer}
-#topbar button.on{background:#2563eb;color:#fff}
+#topbar{display:flex;align-items:center;padding:8px 14px;background:#fff;border-bottom:1px solid #cbd5e1}
+#topbar button{border:1px solid #cbd5e1;border-radius:6px;padding:7px 18px;margin-right:6px;background:#fff;color:#111827;font-size:14px;cursor:pointer}
+#topbar button.on{background:#dbeafe;border-color:#2563eb;color:#111827}
+#topbar .hint{margin-left:10px;color:#111827;font-size:12px;cursor:pointer;user-select:none}
+#topbar .hint:hover{color:#2563eb}
 .page{display:none;padding:10px 14px}
 .page.on{display:block}
 .mgrid{display:inline-block;vertical-align:top;margin:0 16px 16px 0;min-width:300px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:10px}
@@ -639,6 +641,9 @@ document.onclick=function(e){var t=e.target;if(t&&t.getAttribute){
 function switchPage(name){var ps=document.getElementsByClassName('page');for(var i=0;i<ps.length;i++)ps[i].className='page'+(ps[i].id==='page_'+name?' on':'');
   var bs=q('topbar').getElementsByTagName('button');for(var j=0;j<bs.length;j++)bs[j].className=(bs[j].getAttribute('data-page')===name)?'on':'';
   if(name==='operator')pollOp();else if(name==='engineer')pollMachine();}
+function toggleFull(){var el=document.documentElement;if(!document.fullscreenElement){if(el.requestFullscreen)el.requestFullscreen();}
+  else if(document.exitFullscreen)document.exitFullscreen();}
+document.addEventListener('keydown',function(ev){if(ev.key==='F11'||ev.keyCode===122){ev.preventDefault();toggleFull();}});
 setInterval(poll,400);poll();setInterval(pollOp,800);pollOp();setInterval(pollMachine,1500);pollMachine();
 ";
 
@@ -648,15 +653,18 @@ setInterval(poll,400);poll();setInterval(pollOp,800);pollOp();setInterval(pollMa
             sb.Append("<!doctype html><html><head><meta charset=\"utf-8\"><title>Web HMI</title><style>").Append(Css)
               .Append("</style></head><body>");
 
-            // 顶部三页切换：默认操作员页面
+            // 顶部三页切换：2026-12-11 用户要求「自定义页面」放到最左侧，并且默认就停在自定义页面。
+            // 紧跟页签的那句是 F11 全屏提示（靠左，不推到最右），点它也能切换全屏
+            // （有的浏览器把 F11 自己吃掉了）。
             sb.Append("<div id=\"topbar\">")
-              .Append("<button class=\"on\" data-page=\"operator\" onclick=\"switchPage('operator')\">操作员页面</button>")
+              .Append("<button class=\"on\" data-page=\"custom\" onclick=\"switchPage('custom')\">自定义页面</button>")
+              .Append("<button data-page=\"operator\" onclick=\"switchPage('operator')\">操作员页面</button>")
               .Append("<button data-page=\"engineer\" onclick=\"switchPage('engineer')\">工程师页面</button>")
-              .Append("<button data-page=\"custom\" onclick=\"switchPage('custom')\">自定义页面</button>")
+              .Append("<span class=\"hint\" onclick=\"toggleFull()\" title=\"按 F11 或点这里切换全屏\">快捷键 F11 全屏</span>")
               .Append("</div>");
 
             // 操作员页（运行控制 + 生产 KPI + 曲线 + 日志报警）
-            sb.Append("<div class=\"page on\" id=\"page_operator\">");
+            sb.Append("<div class=\"page\" id=\"page_operator\">");
             sb.Append("<div class=\"runbar\">")
               .Append("<button data-run=\"run\">启动 / 继续</button>")
               .Append("<button data-run=\"pause\">暂停</button>")
@@ -687,8 +695,8 @@ setInterval(poll,400);poll();setInterval(pollOp,800);pollOp();setInterval(pollMa
             RenderMachineGroups(sb, includeCommands: true);
             sb.Append("</div>");
 
-            // 自定义页面（原设计器画布）
-            sb.Append("<div class=\"page\" id=\"page_custom\"><div id=\"stage\">");
+            // 自定义页面（原设计器画布）：默认打开的那一页
+            sb.Append("<div class=\"page on\" id=\"page_custom\"><div id=\"stage\">");
             foreach (var w in widgets) RenderWidget(sb, w);
             sb.Append("</div></div>");
 

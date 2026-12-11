@@ -2,7 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="远程交互软件" Height="760" Width="1220" WindowStartupLocation="CenterScreen"
-        WindowState="Maximized" Background="#EEF2F7">
+        WindowState="Maximized" Background="#EEF2F7"
+        PreviewKeyDown="Window_PreviewKeyDown">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -10,13 +11,21 @@
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0" Background="White" BorderBrush="#CBD5E1" BorderThickness="0,0,0,1" Padding="10,6">
-            <StackPanel Orientation="Horizontal">
+            <!-- 2026-12-11 用户：自定义页面放在最左侧、默认选中；F11 提示紧跟着靠左显示 -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <Button Content="自定义页面" Tag="Custom" Width="110" Height="30" Margin="0,0,8,0"
+                        Cursor="Hand" Click="PageButton_Click"/>
                 <Button Content="操作员页面" Tag="Operator" Width="110" Height="30" Margin="0,0,8,0"
                         Cursor="Hand" Click="PageButton_Click"/>
-                <Button Content="工程师页面" Tag="Engineer" Width="110" Height="30" Margin="0,0,8,0"
+                <Button Content="工程师页面" Tag="Engineer" Width="110" Height="30"
                         Cursor="Hand" Click="PageButton_Click"/>
-                <Button Content="自定义页面" Tag="Custom" Width="110" Height="30"
-                        Cursor="Hand" Click="PageButton_Click"/>
+
+                <!-- 全屏提示：按 F11（或点这句）切换全屏 -->
+                <TextBlock x:Name="FullScreenHint" VerticalAlignment="Center" Margin="10,0,0,0"
+                           FontSize="12" Foreground="#111827" Cursor="Hand"
+                           ToolTip="按 F11 或点这里切换全屏"
+                           MouseLeftButtonUp="FullScreenHint_MouseLeftButtonUp"
+                           Text="快捷键 F11 全屏"/>
             </StackPanel>
         </Border>
 
